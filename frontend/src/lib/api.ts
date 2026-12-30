@@ -33,6 +33,20 @@ export interface ProjectRecord {
   scenes: SceneItem[];
 }
 
+export interface RenderOptions {
+  renderMode?: 'cinema_ai' | 'fast_3d';
+  durationSec?: number;
+  resolution?: '360p' | '720p' | '1080p';
+}
+
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:')) {
+    return url;
+  }
+  return `${API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 export async function fetchStoryIdeas(genre: string) {
   const res = await fetch(`${API_URL}/api/ideas`, {
     method: 'POST',
@@ -55,11 +69,36 @@ export async function generateScript(payload: Record<string, string>) {
   return data;
 }
 
-export async function triggerRender(projectId: string) {
+export async function triggerRender(projectId: string, options: RenderOptions = {}) {
   const res = await fetch(`${API_URL}/api/render`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectId })
+    body: JSON.stringify({
+      projectId,
+      renderMode: options.renderMode || 'fast_3d',
+      durationSec: options.durationSec || 10,
+      resolution: options.resolution || '720p'
+    })
+  });
+  return res.json();
+}
+
+export async function pollOmniStatus(interactionId: string) {
+  const res = await fetch(`${API_URL}/api/omni-status/${encodeURIComponent(interactionId)}`);
+  return res.json();
+}
+
+export async function triggerOmniEdit(payload: {
+  previousInteractionId: string;
+  command: string;
+  format: string;
+  resolution?: '360p' | '720p' | '1080p';
+  durationSec?: number;
+}) {
+  const res = await fetch(`${API_URL}/api/omni-edit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
   });
   return res.json();
 }

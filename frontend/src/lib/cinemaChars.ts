@@ -52,8 +52,8 @@ export const EXPR: Record<string, ExprDef> = {
   sad: { brow: [0.1, -0.05], lid: [0.5, 0.44], tilt: 0.16, smile: -0.55, open: 0.05, w: 0.9 },
   worried: { brow: [0.11, -0.04], lid: [0.58, 0.46], tilt: 0.14, smile: -0.42, open: 0.08, w: 0.92 },
   cry: { brow: [0.13, -0.06], lid: [0.34, 0.34], tilt: 0.2, smile: -0.75, open: 0.28, w: 1 },
-  scared: { brow: [0.12, 0.02], lid: [0.78, 0.56], tilt: 0.1, smile: -0.35, open: 0.2, w: 0.95 },
-  shocked: { brow: [0.14, 0.12], lid: [0.94, 0.72], tilt: 0.03, smile: -0.2, open: 0.58, w: 0.78 },
+  scared: { brow: [0.12, 0.02], lid: [0.76, 0.54], tilt: 0.1, smile: -0.25, open: 0.08, w: 0.95 },
+  shocked: { brow: [0.14, 0.12], lid: [0.88, 0.66], tilt: 0.03, smile: -0.15, open: 0.22, w: 0.88 },
   angry: { brow: [-0.14, 0.06], lid: [0.4, 0.36], tilt: -0.17, smile: -0.45, open: 0.08, w: 0.95 },
   determined: { brow: [-0.08, 0.04], lid: [0.48, 0.38], tilt: -0.09, smile: -0.12, open: 0.04, w: 0.95 },
   smile: { brow: [0.02, 0.03], lid: [0.58, 0.34], tilt: 0.0, smile: 0.75, open: 0.06, w: 1.1 },
@@ -163,7 +163,7 @@ export const ARCHETYPE_SPECS: Record<CharacterArchetype, any> = {
     eyes: { size: 1.02, gap: 0.315, y: 0.1, iris: '#4a2511', lash: false },
     brows: { thick: 1.25, color: '#1a0f0c' },
     lips: { full: 0.85 },
-    hair: { style: 'short', color: '#181210', line: 0.65, part: true, tufts: true },
+    hair: { style: 'short', color: '#181210', line: 0.62, part: true, tufts: false },
     dress: { type: 'kurta', base: '#1e4b6e', accent: '#d89b3c', motif: 'buti', border: '#c98e32' },
     jewel: { bangles: null },
   },
@@ -1167,9 +1167,9 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     const v = a.vis;
     if (v) {
       updateMouth(
-        Math.max(v[0] * (1 + 0.25 * E.op), E.op * 0.25 * (v[0] > 0.02 ? 1 : 0.3)),
-        E.sm * 0.8 * (1 - v[2] * 0.7),
-        lerp(E.w, 1, 0.4) * v[1],
+        clamp(v[0], 0, 0.42),
+        E.sm * 0.55 * (1 - v[2] * 0.7),
+        v[1],
         v[2]
       );
     } else {

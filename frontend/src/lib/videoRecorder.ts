@@ -45,9 +45,18 @@ function drawCinemaCaptions(
   text: string,
   width: number,
   height: number,
-  alpha: number
+  alpha: number,
+  progress = 0
 ) {
   if (!text || alpha <= 0.05) return;
+  const allWords = text.trim().split(/\s+/).filter(Boolean);
+  const chunkSize = 4;
+  const chunks: string[] = [];
+  for (let i = 0; i < allWords.length; i += chunkSize) {
+    chunks.push(allWords.slice(i, i + chunkSize).join(' '));
+  }
+  const activeChunk = chunks[Math.min(chunks.length - 1, Math.floor(clamp(progress, 0, 0.999) * chunks.length))] || text;
+  text = activeChunk;
   const wide = width > height;
   const scale = Math.min(width, height) / 1080;
   const fs = Math.round((wide ? 48 : 54) * scale);
@@ -275,7 +284,8 @@ export async function renderScenesToVideo(
     // Active speaker + visible co-star interacting in the scene!
     const activeChar = cast[speakerType];
     const coStarCycle: CharacterArchetype[] = ['female', 'old_male', 'ghost', 'young_male'];
-    let coStarType = coStarCycle[i % coStarCycle.length];
+    const storyOffset = (sc.characters?.[0]?.dialogue?.length || 0) + i;
+    let coStarType = coStarCycle[storyOffset % coStarCycle.length];
     if (coStarType === speakerType) coStarType = coStarCycle[(i + 1) % coStarCycle.length];
     const coStar = cast[coStarType];
 
@@ -345,14 +355,16 @@ export async function renderScenesToVideo(
         // Turn body toward co-star while walking, then turn toward camera in Closeup
         activeChar.root.rotation.y = lerp(dirSign * 0.42, dirSign * 0.08, isShotB ? ez(shotU * 1.4) : 0);
 
-        // Live audio-reactive lip-sync viseme
+        // Natural syllable-rhythm lip-sync: opens and closes cleanly per syllable (never stuck wide open)
         analyser.getByteFrequencyData(freqData);
         let energy = 0;
         for (let b = 0; b < freqData.length; b++) energy += freqData[b];
-        const env = clamp(energy / (freqData.length * 46), 0, 1);
-        const open = env > 0.06 ? clamp(0.14 + env * 0.72, 0, 0.85) : 0;
-        const puck = env > 0.25 ? Math.max(0, Math.sin(t * 14) * 0.35) : 0;
-        const mouthW = 0.96 + Math.sin(t * 11) * 0.1 * env;
+        const env = clamp(energy / (freqData.length * 52), 0, 1);
+        const sylWave = Math.max(0, Math.sin(st * 15.5) * 0.65 + Math.sin(st * 9.2 + 1.1) * 0.35);
+        const isSpeaking = env > 0.11;
+        const open = isSpeaking ? clamp(sylWave * (0.14 + env * 0.26), 0, 0.38) : 0;
+        const puck = isSpeaking ? clamp(Math.max(0, Math.cos(st * 7.8)) * 0.48 * env, 0, 0.55) : 0;
+        const mouthW = isSpeaking ? lerp(0.84, 1.08, (Math.sin(st * 11.3) + 1) * 0.5) : 0.98;
 
         activeChar.apply({
           expr: startExpr,
@@ -491,7 +503,7 @@ export async function renderScenesToVideo(
           ctx.fillRect(0, 0, width, height);
         }
 
-        drawCinemaCaptions(ctx, ch.dialogue || '', width, height, 1 - fade);
+        drawCinemaCaptions(ctx, ch.dialogue || '', width, height, 1 - fade, u);
 
         if (elapsed < sceneMs) requestAnimationFrame(frameLoop);
         else resolve();

@@ -5,6 +5,9 @@ import {
   fetchStoryIdeas,
   generateScript,
   triggerRender,
+  pollOmniStatus,
+  triggerOmniEdit,
+  resolveMediaUrl,
   editSceneByChat,
   listProjects,
   deleteProject,
@@ -104,7 +107,13 @@ export default function ToonFilmApp() {
   ]);
   const [captionsOn, setCaptionsOn] = useState(true);
   const [expiryBadge, setExpiryBadge] = useState('Auto-delete: 48h after render');
-  const [videoExt, setVideoExt] = useState('webm');
+  const [videoExt, setVideoExt] = useState('mp4');
+  const [renderMode, setRenderMode] = useState<'cinema_ai' | 'fast_3d'>('cinema_ai');
+  const [omniDuration, setOmniDuration] = useState<5 | 10 | 15>(10);
+  const [omniResolution, setOmniResolution] = useState<'360p' | '720p' | '1080p'>('720p');
+  const [lastOmniId, setLastOmniId] = useState<string | null>(null);
+  const [renderError, setRenderError] = useState<{ message: string; isBilling?: boolean } | null>(null);
+  const [chatEditMode, setChatEditMode] = useState<'video' | 'script'>('script');
 
   const [savedProjects, setSavedProjects] = useState<ProjectRecord[]>([]);
   const [projFilter, setProjFilter] = useState<'all' | 'rendered' | 'draft'>('all');
@@ -180,38 +189,115 @@ export default function ToonFilmApp() {
     }
   }
 
-  async function handleLiveRender() {
-    if (!project._id) {
-      notify('Pehle Step 2/3 se real script generate karo');
-      return;
+  async function waitForOmniVideo(interactionId: string, labelPrefix: string): Promise<{ videoUrl: string; interactionId: string }> {
+    const startTs = Date.now();
+    const maxWaitMs = 240000;
+    while (Date.now() - startTs < maxWaitMs) {
+      const elapsed = Math.round((Date.now() - startTs) / 1000);
+      setBusyMsg(`${labelPrefix} (${elapsed}s)...`);
+      await new Promise((r) => setTimeout(r, 4000));
+      const statusData = await pollOmniStatus(interactionId);
+      if (statusData.status === 'completed' && statusData.videoUrl) {
+        return { videoUrl: resolveMediaUrl(statusData.videoUrl), interactionId };
+      }
+      if (statusData.status === 'failed') {
+        const err = new Error(statusData.error || 'Cinema AI video generation fail ho gayi.') as Error & { isBilling?: boolean };
+        err.isBilling = statusData.code === 'BILLING_OR_QUOTA';
+        throw err;
+      }
     }
-    setBusyMsg('Hindi character voices generate ho rahi hain (Render Backend)...');
+    throw new Error('Cinema AI render timeout ho gaya (4 min). Dobara try karo ya 5s/360p select karo.');
+  }
+
+  async function handleLiveRender(modeOverride?: 'cinema_ai' | 'fast_3d') {
+    const modeToUse = modeOverride || renderMode;
+    setRenderError(null);
+    let activeProj = project;
+    if (!activeProj._id || !activeProj.scenes || activeProj.scenes.length === 0) {
+      setBusyMsg('Nayi story ka Scene JSON screenplay ban raha hai...');
+      try {
+        const created = await generateScript({
+          title: activeProj.title,
+          genre: activeProj.genre,
+          duration: activeProj.duration,
+          language: activeProj.language,
+          format: activeProj.format,
+          style: activeProj.style
+        });
+        if (created.project) {
+          activeProj = created.project;
+          setProject(created.project);
+          refreshProjects();
+        } else {
+          notify('Script generate nahi ho paya');
+          setBusyMsg('');
+          return;
+        }
+      } catch (e: unknown) {
+        notify(e instanceof Error ? e.message : 'Script error');
+        setBusyMsg('');
+        return;
+      }
+    }
+    setProject((p) => ({ ...p, mp4Url: null }));
+    setBusyMsg(
+      modeToUse === 'cinema_ai'
+        ? `Cinema AI (Gemini Omni 1.2 Flash) ${omniDuration}s ${omniResolution} video start kar raha hai...`
+        : 'Hindi character voices generate ho rahi hain (Render Backend)...'
+    );
     try {
-      const data = await triggerRender(project._id);
+      const data = await triggerRender(activeProj._id!, {
+        renderMode: modeToUse,
+        durationSec: omniDuration,
+        resolution: omniResolution
+      });
       if (data.error) {
+        setRenderError({ message: data.error, isBilling: data.code === 'BILLING_OR_QUOTA' });
         notify(data.error);
         return;
       }
-      if (data.mode === 'browser_render') {
+
+      if (data.mode === 'cinema_ai') {
+        let finalUrl = data.videoUrl ? resolveMediaUrl(data.videoUrl) : '';
+        if (!finalUrl && data.interactionId) {
+          const done = await waitForOmniVideo(data.interactionId, `Cinema AI Pixar 3D video render ho raha hai (${omniDuration}s ${omniResolution})`);
+          finalUrl = done.videoUrl;
+        }
+        if (!finalUrl) {
+          throw new Error('Cinema AI video URL return nahi hua.');
+        }
+        setLastOmniId(data.interactionId || null);
+        setChatEditMode('video');
+        setVideoExt('mp4');
+        setJobsUsed((j) => j + 1);
+        setProject((p) => ({ ...p, status: 'rendered', mp4Url: finalUrl }));
+        setStep(7);
+        notify('Cinema AI MP4 video ready! Play ya Download karo.');
+      } else if (data.mode === 'browser_render') {
         const result = await renderScenesToVideo(
-          project.scenes,
+          activeProj.scenes,
           data.sceneAudios || [],
-          project.format,
+          activeProj.format,
           (label, pct) => setBusyMsg(`${label} (${pct}%)`)
         );
+        setLastOmniId(null);
+        setChatEditMode('script');
         setVideoExt(result.ext);
         setJobsUsed((j) => j + 1);
         setProject((p) => ({ ...p, status: 'rendered', mp4Url: result.blobUrl }));
         setStep(7);
-        notify('3D Hindi Video ready! Play ya Download karo.');
+        notify('Instant 3D Video ready! Play ya Download karo.');
       } else {
         setJobsUsed((j) => j + 1);
-        setProject((p) => ({ ...p, status: 'rendered', mp4Url: data.mp4Url }));
+        setProject((p) => ({ ...p, status: 'rendered', mp4Url: resolveMediaUrl(data.mp4Url) }));
         setStep(7);
         notify('Final MP4 ready!');
       }
     } catch (e: unknown) {
-      notify(e instanceof Error ? e.message : 'Render failed');
+      const errObj = e as Error & { isBilling?: boolean };
+      const msg = errObj instanceof Error ? errObj.message : 'Render failed';
+      setRenderError({ message: msg, isBilling: Boolean(errObj?.isBilling) });
+      notify(msg);
     } finally {
       setBusyMsg('');
     }
@@ -222,6 +308,39 @@ export default function ToonFilmApp() {
     if (!trimmed) return;
     setChatCmd('');
     setChatLog((prev) => [...prev, { role: 'user', text: trimmed }]);
+
+    if (chatEditMode === 'video' && lastOmniId) {
+      setBusyMsg('Cinema AI (Gemini Omni) video edit kar raha hai...');
+      try {
+        const started = await triggerOmniEdit({
+          previousInteractionId: lastOmniId,
+          command: trimmed,
+          format: project.format,
+          resolution: omniResolution,
+          durationSec: omniDuration
+        });
+        if (started.error) {
+          setChatLog((prev) => [...prev, { role: 'ai', text: 'Video edit error: ' + started.error }]);
+          return;
+        }
+        let finalUrl = started.videoUrl ? resolveMediaUrl(started.videoUrl) : '';
+        if (!finalUrl && started.interactionId) {
+          const done = await waitForOmniVideo(started.interactionId, 'Cinema AI edited video render ho raha hai');
+          finalUrl = done.videoUrl;
+        }
+        if (finalUrl) {
+          setLastOmniId(started.interactionId || lastOmniId);
+          setProject((p) => ({ ...p, mp4Url: finalUrl }));
+          setChatLog((prev) => [...prev, { role: 'ai', text: 'Cinema AI video update ho gaya! Naya clip player mein load ho chuka hai.' }]);
+          notify('Edited Cinema AI video ready!');
+        }
+      } catch (e: unknown) {
+        setChatLog((prev) => [...prev, { role: 'ai', text: 'Video edit error: ' + (e instanceof Error ? e.message : 'unknown') }]);
+      } finally {
+        setBusyMsg('');
+      }
+      return;
+    }
 
     if (!project._id) {
       setChatLog((prev) => [...prev, { role: 'ai', text: 'Pehle Step 2 se script generate karo taaki live backend JSON edit ho sake.' }]);
@@ -522,7 +641,7 @@ export default function ToonFilmApp() {
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => { setProject((p) => ({ ...p, title: idea.title, genre: idea.genre || p.genre })); setStep(2); }}
+                        onClick={() => { setProject((p) => ({ ...p, _id: undefined, title: idea.title, genre: idea.genre || p.genre, scenes: [], mp4Url: null, status: 'draft' })); setLastOmniId(null); setRenderError(null); setActiveSceneIdx(0); setStep(2); }}
                         className="text-left p-4 rounded-lg border border-film-border bg-film-surface hover:border-film-accent transition-colors"
                       >
                         <div className="text-xs font-mono text-film-amber">IDEA {String(idx + 1).padStart(2, '0')}</div>
@@ -698,17 +817,99 @@ export default function ToonFilmApp() {
 
                 <div className="rounded-lg border border-film-border bg-film-surface p-4 flex flex-col justify-between space-y-4">
                   <div className="space-y-3">
-                    <h2 className="text-base font-display font-bold">Cloud Render Worker</h2>
-                    <p className="text-xs text-film-muted">Scene JSON ko render worker par bhejkar MP4 export karo. Fail hone par daily job automatically refund hoti hai.</p>
+                    <div>
+                      <h2 className="text-base font-display font-bold">Video Render Engine</h2>
+                      <p className="text-xs text-film-muted mt-0.5">Pro Pixar-quality AI video ya ₹0 instant 3D draft choose karo.</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => { setRenderMode('cinema_ai'); setRenderError(null); }}
+                        className={`w-full text-left p-3 rounded-md border transition-colors ${renderMode === 'cinema_ai' ? 'border-film-accent bg-film-accent/10' : 'border-film-border bg-film-elevated hover:border-film-amber/60'}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-display font-bold text-film-ink">Cinema AI · Gemini Omni 1.2</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-film-accent/20 text-film-amber">PRO FILM</span>
+                        </div>
+                        <p className="text-[11px] text-film-muted mt-1">Real Pixar-style 3D AI video + native Hindi audio &amp; lip-sync (Paid API Key).</p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => { setRenderMode('fast_3d'); setRenderError(null); }}
+                        className={`w-full text-left p-3 rounded-md border transition-colors ${renderMode === 'fast_3d' ? 'border-film-accent bg-film-accent/10' : 'border-film-border bg-film-elevated hover:border-film-amber/60'}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-display font-bold text-film-ink">Instant 3D · Browser Engine</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-film-sage/20 text-film-sage">₹0 FREE</span>
+                        </div>
+                        <p className="text-[11px] text-film-muted mt-1">Fast Three.js 3D draft + Gemini Hindi voices bina video API bill ke.</p>
+                      </button>
+                    </div>
+
+                    {renderMode === 'cinema_ai' && (
+                      <div className="rounded bg-film-elevated border border-film-border p-3 space-y-2.5">
+                        <div>
+                          <div className="text-[10px] font-mono text-film-muted mb-1">CLIP LENGTH (OMNI MAX 15S)</div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {([5, 10, 15] as const).map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => setOmniDuration(sec)}
+                                className={`py-1 rounded border text-[11px] font-mono ${omniDuration === sec ? 'bg-film-accent border-film-accent text-film-ink' : 'bg-film-surface border-film-border text-film-muted'}`}
+                              >
+                                {sec}s
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-mono text-film-muted mb-1">QUALITY</div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(['360p', '720p', '1080p'] as const).map((res) => (
+                              <button
+                                key={res}
+                                type="button"
+                                onClick={() => setOmniResolution(res)}
+                                className={`py-1 rounded border text-[11px] font-mono ${omniResolution === res ? 'bg-film-accent border-film-accent text-film-ink' : 'bg-film-surface border-film-border text-film-muted'}`}
+                              >
+                                {res}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="rounded bg-film-elevated border border-film-border p-3 text-xs font-mono space-y-1.5">
                       <div className="flex justify-between"><span className="text-film-muted">Scenes</span><span>{project.scenes.length}</span></div>
                       <div className="flex justify-between"><span className="text-film-muted">Format</span><span>{project.format}</span></div>
-                      <div className="flex justify-between"><span className="text-film-muted">Job Cost</span><span className="text-film-amber">1 Daily Job</span></div>
+                      <div className="flex justify-between">
+                        <span className="text-film-muted">Engine</span>
+                        <span className="text-film-amber">{renderMode === 'cinema_ai' ? 'gemini-omni-1.2-flash' : 'Three.js v4.1 (₹0)'}</span>
+                      </div>
                     </div>
+
+                    {renderError && (
+                      <div className="rounded border border-film-danger/50 bg-film-danger/10 p-3 space-y-2">
+                        <p className="text-[11px] text-film-ink leading-relaxed">{renderError.message}</p>
+                        {renderError.isBilling && (
+                          <button
+                            type="button"
+                            onClick={() => { setRenderMode('fast_3d'); handleLiveRender('fast_3d'); }}
+                            className="w-full py-1.5 rounded bg-film-surface border border-film-amber text-[11px] font-mono text-film-amber hover:bg-film-elevated"
+                          >
+                            Switch to Instant 3D (₹0) &amp; Render Now
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-2">
-                    <button type="button" onClick={handleLiveRender} className="w-full py-2.5 rounded-md bg-film-accent hover:bg-film-accentHover text-sm font-semibold">
-                      Render Final MP4 (1 Job)
+                    <button type="button" onClick={() => handleLiveRender()} className="w-full py-2.5 rounded-md bg-film-accent hover:bg-film-accentHover text-sm font-semibold">
+                      {renderMode === 'cinema_ai' ? `Generate Cinema AI Video (${omniDuration}s ${omniResolution})` : 'Render Instant 3D Video (₹0)'}
                     </button>
                     <button type="button" onClick={() => setStep(7)} className="w-full py-2 rounded-md border border-film-border bg-film-elevated text-xs text-film-muted">
                       Open Chat Editor
@@ -722,12 +923,12 @@ export default function ToonFilmApp() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-7 rounded-lg border border-film-border bg-film-surface overflow-hidden">
                   <div className="px-4 py-3 border-b border-film-border flex justify-between text-xs font-mono">
-                    <span className="text-film-sage">{project.mp4Url ? 'MP4 READY' : 'PREVIEW MODE'}</span>
+                    <span className="text-film-sage">{project.mp4Url ? (lastOmniId ? 'CINEMA AI MP4 READY' : '3D VIDEO READY') : 'PREVIEW MODE'}</span>
                     <span className="text-film-amber">{expiryBadge}</span>
                   </div>
                   <div className="relative aspect-video bg-film-bg">
                     {project.mp4Url ? (
-                      <video src={project.mp4Url} controls className="w-full h-full object-contain" />
+                      <video src={project.mp4Url} controls playsInline className="w-full h-full object-contain" />
                     ) : (
                       <img src={posterUrl} alt={project.title} className="w-full h-full object-cover" />
                     )}
@@ -766,9 +967,21 @@ export default function ToonFilmApp() {
                 </div>
 
                 <div className="lg:col-span-5 rounded-lg border border-film-border bg-film-surface flex flex-col h-[430px]">
-                  <div className="px-4 py-3 border-b border-film-border">
-                    <h3 className="text-sm font-display font-bold">Live Scene-Wise Chat Editor</h3>
-                    <p className="text-[11px] text-film-muted">Gemini API sirf affected scene ka JSON update karega.</p>
+                  <div className="px-4 py-3 border-b border-film-border space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-display font-bold">Live Chat Editor</h3>
+                      {lastOmniId && (
+                        <div className="flex gap-1">
+                          <button type="button" onClick={() => setChatEditMode('video')} className={`px-2 py-0.5 rounded text-[10px] font-mono border ${chatEditMode === 'video' ? 'bg-film-accent border-film-accent text-film-ink' : 'bg-film-elevated border-film-border text-film-muted'}`}>AI Video</button>
+                          <button type="button" onClick={() => setChatEditMode('script')} className={`px-2 py-0.5 rounded text-[10px] font-mono border ${chatEditMode === 'script' ? 'bg-film-accent border-film-accent text-film-ink' : 'bg-film-elevated border-film-border text-film-muted'}`}>Script JSON</button>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-film-muted">
+                      {chatEditMode === 'video' && lastOmniId
+                        ? 'Gemini Omni direct generated video ko edit ya extend karega.'
+                        : 'Gemini API sirf affected scene ka JSON update karega.'}
+                    </p>
                   </div>
                   <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
                     {chatLog.map((m, i) => (
