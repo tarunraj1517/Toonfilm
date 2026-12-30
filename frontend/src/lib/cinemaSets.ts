@@ -69,7 +69,7 @@ export const PROPS = {
       at(f, 0.16, 0.36, 0.06);
       const c = ball(0.035, glow('#fff3c8', 1.4), 1, 2.2, 1, 8);
       at(c, 0.16, 0.31, 0.09);
-      const s = glowSprite('#ff8a2a', 2.0, 0.75);
+      const s = glowSprite('#ff8a2a', 2.2, 0.78);
       at(s, 0.16, 0.36, 0.1);
       g.add(f, c, s);
       g.userData.tick = (t: number) => {
@@ -88,7 +88,7 @@ export const PROPS = {
     g.add(
       at(cyl(0.2, 0.24, 0.1, b, 14), 0, 0.05, 0),
       at(cyl(0.12, 0.2, 0.12, b, 14), 0, 0.72, 0),
-      at(cyl(0.14, 0.17, 0.44, glow('#ffd46a', 1.25), 14), 0, 0.38, 0)
+      at(cyl(0.14, 0.17, 0.44, glow('#ffd46a', 1.3), 14), 0, 0.38, 0)
     );
     for (let i = 0; i < 5; i++) {
       const a = i * 1.257;
@@ -97,13 +97,18 @@ export const PROPS = {
     const r = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.014, 6, 18, PI), b);
     r.position.y = 0.78;
     g.add(r);
-    const s = glowSprite('#ff9a3a', 2.6, 0.6);
+    const s = glowSprite('#ff9a3a', 2.8, 0.65);
     s.position.y = 0.4;
     g.add(s);
+    const pl = new THREE.PointLight('#ff9e44', 3.2, 11);
+    pl.position.set(0, 0.35, 0.2);
+    g.add(pl);
     if (hang) g.add(at(cyl(0.012, 0.012, hang, M.iron(), 6), 0, 0.95 + hang / 2, 0));
     g.userData.tick = (t: number) => {
-      s.material.opacity = 0.52 + 0.08 * Math.sin(t * 9) + 0.05 * Math.sin(t * 17);
-      if (hang) g.rotation.z = 0.03 * Math.sin(t * 1.3 + ph);
+      const f = 1 + 0.12 * Math.sin(t * 9 + ph) + 0.07 * Math.sin(t * 17);
+      s.material.opacity = 0.54 + 0.08 * f;
+      pl.intensity = 3.0 * f;
+      if (hang) g.rotation.z = 0.035 * Math.sin(t * 1.3 + ph);
     };
     return sh(g);
   },
@@ -214,7 +219,7 @@ export const PROPS = {
     return sh(g);
   },
 
-  aaina(w = 1.8, h = 2.6) {
+  aaina(w = 1.9, h = 2.6) {
     const g = new THREE.Group();
     const b = M.wood('#5a2c14');
     const t = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 10, 36), b);
@@ -224,21 +229,25 @@ export const PROPS = {
     const m = new THREE.Mesh(
       new THREE.CircleGeometry(1, 36),
       new THREE.MeshStandardMaterial({
-        color: '#7390b8',
-        metalness: 0.35,
-        roughness: 0.12,
-        emissive: '#1e3558',
-        emissiveIntensity: 0.95,
+        color: '#7da0cc',
+        metalness: 0.4,
+        roughness: 0.1,
+        emissive: '#233f6b',
+        emissiveIntensity: 1.05,
       })
     );
     m.scale.set(w, h, 1);
     m.position.set(0, h + 0.3, 0.02);
     g.add(m);
-    const sp = glowSprite('#7aa8ff', 4.5, 0.38);
+    const sp = glowSprite('#7aa8ff', 4.8, 0.42);
     sp.position.set(0, h + 0.3, 0.15);
     g.add(sp);
+    const pl = new THREE.PointLight('#6b9dff', 2.8, 12);
+    pl.position.set(0, h + 0.3, 0.6);
+    g.add(pl);
     g.userData.tick = (tm: number) => {
-      sp.material.opacity = 0.28 + 0.14 * Math.sin(tm * 3.1);
+      sp.material.opacity = 0.28 + 0.15 * Math.sin(tm * 3.1);
+      pl.intensity = 2.4 + 0.8 * Math.sin(tm * 3.1);
     };
     return sh(g);
   },
@@ -248,11 +257,15 @@ export const PROPS = {
     const m = mat({ map: mitti('#8a5230', [1, 1]) });
     for (const s of [-1, 1]) g.add(at(box(0.5, 1, 1.6, m), s * 0.75, 0.5, 0));
     g.add(at(box(2, 1, 0.4, m), 0, 0.5, -0.7), at(cyl(0.95, 0.95, 0.07, M.iron(), 24), 0, 1.05, 0.1));
-    const f = glowSprite('#ff6a1a', 2.4, 0.9);
+    const f = glowSprite('#ff6a1a', 2.6, 0.9);
     at(f, 0, 0.4, 0.5);
     g.add(f);
+    const pl = new THREE.PointLight('#ff6a1a', 3.4, 12);
+    pl.position.set(0, 0.8, 0.8);
+    g.add(pl);
     g.userData.tick = (t: number) => {
       f.material.opacity = 0.7 + 0.2 * Math.sin(t * 13);
+      pl.intensity = 3.0 + 0.8 * Math.sin(t * 13);
     };
     return sh(g);
   },
@@ -423,9 +436,9 @@ export const SETS: Record<SetKey, () => BuiltSet> = {
     const l2 = PROPS.lantern(1.2, 2);
     at(l2, 3.2, 5.3, -1.7);
     g.add(l1, l2);
-    g.add(at(PROPS.tulsi(), -5.6, 0, 0.4));
+    g.add(at(PROPS.tulsi(), -5.2, 0, 0.4));
     const mk = PROPS.matka();
-    at(mk, 4.7, 0, -1.2);
+    at(mk, 4.5, 0, -1.2);
     mk.scale.setScalar(1.4);
     g.add(mk);
     g.add(at(box(24, 0.35, 2.8, mat({ map: wood('#4a2414', [6, 1]) })), 0, 10.6, -1.7, 0.12));
@@ -436,20 +449,24 @@ export const SETS: Record<SetKey, () => BuiltSet> = {
   kamra() {
     const g = new THREE.Group();
     addFloor(g, mat({ map: mitti('#7c4a30', [6, 6]) }));
-    const w = mat({ map: plaster('#b5653a', [2, 1.4]) });
+    const w = mat({ map: brick('#8c3f2a', '#3a1a14', [3, 2]) });
     g.add(nc(at(box(22, 12, 0.5, w), 0, 6, -5)));
     for (const s of [-1, 1]) g.add(nc(at(box(0.5, 12, 20, w), s * 7.5, 6, 3)));
     const beam = M.wood('#3e2010', [4, 1]);
     for (let i = 0; i < 4; i++) g.add(nc(at(box(16, 0.45, 0.45, beam), 0, 10.4, -4 + i * 3)));
     const nich = mat({ color: '#2a120a' });
     const D: THREE.Group[] = [];
-    for (const x of [-4.4, 4.4]) {
+    for (const x of [-4.2, 4.2]) {
       g.add(at(box(1.5, 1.9, 0.1, nich), x, 5.2, -4.73), at(box(1.9, 0.18, 0.6, beam), x, 4.2, -4.6));
       const d = PROPS.diya();
       at(d, x, 4.3, -4.45);
       g.add(d);
       D.push(d);
     }
+    const lan = PROPS.lantern(1.8, 0.7);
+    at(lan, 0, 7.6, -2.2);
+    g.add(lan);
+    D.push(lan);
     const wn = new THREE.Group();
     wn.add(at(box(2.6, 3.2, 0.1, new THREE.MeshBasicMaterial({ color: '#20386e' })), 0, 0, 0));
     for (let i = -2; i <= 2; i++) wn.add(at(cyl(0.05, 0.05, 3.2, M.iron(), 8), i * 0.5, 0, 0.12));
@@ -459,7 +476,7 @@ export const SETS: Record<SetKey, () => BuiltSet> = {
     at(wn, 0, 6.6, -4.7);
     g.add(wn);
     g.add(at(PROPS.charpai(), -4.4, 0, -1.6));
-    g.add(at(PROPS.sandook(), 4.6, 0, -3.4, 0, -0.2));
+    g.add(at(PROPS.sandook(), 4.4, 0, -3.4, 0, -0.2));
     g.add(at(PROPS.matka(), 2.4, 0, -4));
     return { g: sh(g), tick: (t) => D.forEach((d) => d.userData.tick?.(t)) };
   },
@@ -472,18 +489,16 @@ export const SETS: Record<SetKey, () => BuiltSet> = {
     for (const s of [-1, 1]) g.add(nc(at(box(0.5, 12, 20, w), s * 7.2, 6, 3)));
     const counter = M.wood('#4a2614');
     g.add(at(box(9.5, 1.7, 1.4, counter), 0, 0.85, -3.9));
-    const mir = PROPS.aaina(1.9, 2.5);
+    const mir = PROPS.aaina(2.0, 2.6);
     at(mir, 0, 2.0, -4.45);
     g.add(mir);
-    // Flickering tube light above mirror + 2 vintage lanterns
     const tubeLight = at(box(4.6, 0.16, 0.16, glow('#d9ecff', 1.25)), 0, 8.2, -4.45);
     g.add(tubeLight);
     const l1 = PROPS.lantern(1.1, 0.5);
-    at(l1, -3.6, 5.5, -3.8);
+    at(l1, -3.5, 5.5, -3.6);
     const l2 = PROPS.lantern(1.1, 2.3);
-    at(l2, 3.6, 5.5, -3.8);
+    at(l2, 3.5, 5.5, -3.6);
     g.add(l1, l2);
-    // Vintage barber chair on left background
     const chair = new THREE.Group();
     const leather = mat({ color: '#6b181f', roughness: 0.45 });
     chair.add(
@@ -491,7 +506,7 @@ export const SETS: Record<SetKey, () => BuiltSet> = {
       at(box(1.5, 0.35, 1.4, leather), 0, 1.15, 0),
       at(box(1.5, 1.8, 0.32, leather), 0, 2.05, -0.58)
     );
-    at(chair, -3.8, 0, -1.6, 0, 0.55);
+    at(chair, -3.6, 0, -1.6, 0, 0.55);
     g.add(chair);
     return {
       g: sh(g),
@@ -510,7 +525,7 @@ export const SETS: Record<SetKey, () => BuiltSet> = {
     addFloor(g, mat({ map: mitti('#5d4438', [10, 10]) }), 100);
     const C = ['#2b6d78', '#a8502f', '#7b6a9c', '#b58a3a', '#3f7a52', '#96404a'];
     const R = rng('gali');
-    const W = glow('#ffb84a', 1.1);
+    const W = glow('#ffb84a', 1.15);
     for (let i = 0; i < 6; i++) {
       for (const s of [-1, 1]) {
         const h = 7 + R() * 4;
@@ -624,24 +639,44 @@ export const LIGHT_MOODS: Record<string, LightMood> = {
   subah: { key: '#fff0d0', kp: 3.0, sky: '#b8d4ff', gr: '#b08860', fp: 1.7, rim: '#ffd090', rp: 1.6, ex: 1.08, fog: '#6e7e98' },
 };
 
-export function resolveSetKey(location?: string, hintText?: string): SetKey {
-  const combined = `${location || ''} ${hintText || ''}`.toLowerCase();
-  if (/saloon|salon|aaina|mirror|barber/.test(combined)) return 'saloon';
-  if (/peepal|jungle|forest|tree|ped|shamshan/.test(combined)) return 'peepal';
-  if (/haveli|bungalow|mahal|palace|mansion/.test(combined)) return 'haveli';
-  if (/rasoi|kitchen|chulha/.test(combined)) return 'rasoi';
-  if (/kamra|room|hostel|lift|building|bedroom|almari|lab/.test(combined)) return 'kamra';
-  if (/gali|city_street|street|road|highway|auto|metro|car/.test(combined)) return 'gali';
-  return 'chaukhat';
+const PROGRESSION_SETS: SetKey[] = ['gali', 'chaukhat', 'kamra', 'haveli', 'peepal', 'saloon', 'rasoi'];
+const PROGRESSION_LIGHTS = ['raat', 'diya', 'chaand', 'bhoot', 'laal'];
+
+export function resolveSetKey(location?: string, sceneText?: string, sceneIndex = 0, prevSet?: SetKey): SetKey {
+  const loc = (location || '').toLowerCase();
+  const txt = (sceneText || '').toLowerCase();
+  let chosen: SetKey | null = null;
+
+  if (loc === 'saloon' || /saloon|salon|aaina|mirror|barber/.test(txt)) chosen = 'saloon';
+  else if (loc === 'peepal' || loc === 'jungle_night' || /peepal|jungle|forest|ped|shamshan/.test(txt)) chosen = 'peepal';
+  else if (loc === 'haveli' || /haveli|bungalow|mahal|palace/.test(txt)) chosen = 'haveli';
+  else if (loc === 'rasoi' || /rasoi|kitchen|chulha/.test(txt)) chosen = 'rasoi';
+  else if (loc === 'kamra' || /kamra|room|hostel|lift|almari|lab/.test(txt)) chosen = 'kamra';
+  else if (loc === 'gali' || loc === 'city_street' || /gali|street|road|highway|auto|metro|car/.test(txt)) chosen = 'gali';
+  else if (loc === 'chaukhat' || loc === 'village_house' || loc === 'village_dusk') chosen = 'chaukhat';
+
+  // Guarantee visual scene progression so consecutive scenes never stay stuck in the exact same room
+  if (!chosen || chosen === prevSet) {
+    const idx = (sceneIndex + (prevSet ? 1 : 0)) % PROGRESSION_SETS.length;
+    chosen = PROGRESSION_SETS[idx];
+    if (chosen === prevSet) chosen = PROGRESSION_SETS[(idx + 1) % PROGRESSION_SETS.length];
+  }
+  return chosen;
 }
 
-export function resolveLightKey(lighting?: string, expression?: string): string {
+export function resolveLightKey(lighting?: string, expression?: string, sceneIndex = 0, prevLight?: string): string {
   const l = (lighting || '').toLowerCase();
-  if (LIGHT_MOODS[l]) return l;
-  if (expression === 'evil' || expression === 'shocked') return 'bhoot';
-  if (l.includes('lantern') || l.includes('diya') || l.includes('warm') || l.includes('dusk')) return 'diya';
-  if (l.includes('moon') || l.includes('chaand')) return 'chaand';
-  if (l.includes('red') || l.includes('dramatic') || l.includes('laal')) return 'laal';
-  if (l.includes('sun') || l.includes('day') || l.includes('subah')) return 'subah';
-  return 'raat';
+  let chosen: string | null = null;
+  if (LIGHT_MOODS[l]) chosen = l;
+  else if (expression === 'evil' || expression === 'shocked') chosen = 'bhoot';
+  else if (l.includes('lantern') || l.includes('diya') || l.includes('warm') || l.includes('dusk')) chosen = 'diya';
+  else if (l.includes('moon') || l.includes('chaand')) chosen = 'chaand';
+  else if (l.includes('red') || l.includes('dramatic') || l.includes('laal')) chosen = 'laal';
+  else if (l.includes('sun') || l.includes('day') || l.includes('subah')) chosen = 'subah';
+
+  if (!chosen || chosen === prevLight) {
+    chosen = PROGRESSION_LIGHTS[sceneIndex % PROGRESSION_LIGHTS.length];
+    if (chosen === prevLight) chosen = PROGRESSION_LIGHTS[(sceneIndex + 1) % PROGRESSION_LIGHTS.length];
+  }
+  return chosen;
 }

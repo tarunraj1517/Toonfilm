@@ -34,7 +34,7 @@ export default function ThreeStage({ env, shot, playing }: Props) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.08;
     el.innerHTML = '';
     el.appendChild(renderer.domElement);
 
@@ -87,24 +87,53 @@ export default function ThreeStage({ env, shot, playing }: Props) {
       animId = requestAnimationFrame(tick);
       syncEnv(envRef.current);
 
-      if (shotRef.current === 'wide') {
-        camera.position.set(0, 4.4, 12.2);
-        camera.lookAt(0, 3.8, 0);
-      } else if (shotRef.current === 'closeup') {
-        const hPos = rahul.headWorld();
-        camera.position.set(hPos.x + 0.9, hPos.y + 0.1, hPos.z + 5.6);
-        camera.lookAt(hPos.x, hPos.y - 0.15, hPos.z);
-      } else {
-        camera.position.set(0, 4.6, 8.6);
-        camera.lookAt(0, 4.2, 0);
-      }
-
       if (playingRef.current) {
         t += 0.025;
         if (currentSetKey && setCache[currentSetKey]) setCache[currentSetKey]!.tick(t);
-        rahul.apply({ expr: 'scared', pose: 'scared', t, st: t, look: [0.15, 0] });
-        riya.apply({ expr: 'worried', pose: 'chest', t, st: t, look: [-0.2, 0] });
+
+        // Gentle live walk/pace + expressive acting in preview stage
+        const pace = Math.sin(t * 0.75);
+        rahul.root.position.x = -1.3 + pace * 0.35;
+        rahul.root.position.y = Math.abs(Math.sin(t * 4.5)) * 0.06;
+        const mix = (Math.sin(t * 0.8) + 1) * 0.5;
+        rahul.apply({
+          expr: 'worried',
+          exprTo: 'scared',
+          exprMix: mix,
+          pose: 'point',
+          poseTo: 'scared',
+          poseMix: mix,
+          walking: 0.35,
+          t,
+          st: t,
+          look: [0.2, 0],
+        });
+        riya.apply({
+          expr: 'worried',
+          exprTo: 'shocked',
+          exprMix: mix * 0.6,
+          pose: 'chest',
+          poseTo: 'mouth',
+          poseMix: mix,
+          t,
+          st: t,
+          look: [-0.25, 0],
+        });
       }
+
+      const sway = Math.sin(t * 0.45) * 0.8;
+      if (shotRef.current === 'wide') {
+        camera.position.set(sway, 4.4, 12.0);
+        camera.lookAt(0, 3.8, 0);
+      } else if (shotRef.current === 'closeup') {
+        const hPos = rahul.headWorld();
+        camera.position.set(hPos.x + 0.8 + sway * 0.3, hPos.y + 0.08, hPos.z + 5.4);
+        camera.lookAt(hPos.x, hPos.y - 0.15, hPos.z);
+      } else {
+        camera.position.set(sway * 0.6, 4.5, 8.4);
+        camera.lookAt(0, 4.1, 0);
+      }
+
       renderer.render(scene, camera);
     }
     tick();

@@ -52,14 +52,14 @@ export const EXPR: Record<string, ExprDef> = {
   sad: { brow: [0.1, -0.05], lid: [0.5, 0.44], tilt: 0.16, smile: -0.55, open: 0.05, w: 0.9 },
   worried: { brow: [0.11, -0.04], lid: [0.58, 0.46], tilt: 0.14, smile: -0.42, open: 0.08, w: 0.92 },
   cry: { brow: [0.13, -0.06], lid: [0.34, 0.34], tilt: 0.2, smile: -0.75, open: 0.28, w: 1 },
-  scared: { brow: [0.12, 0.02], lid: [0.76, 0.54], tilt: 0.1, smile: -0.35, open: 0.18, w: 0.95 },
-  shocked: { brow: [0.13, 0.11], lid: [0.92, 0.7], tilt: 0.03, smile: -0.2, open: 0.58, w: 0.78 },
-  angry: { brow: [-0.13, 0.06], lid: [0.4, 0.36], tilt: -0.17, smile: -0.45, open: 0.08, w: 0.95 },
+  scared: { brow: [0.12, 0.02], lid: [0.78, 0.56], tilt: 0.1, smile: -0.35, open: 0.2, w: 0.95 },
+  shocked: { brow: [0.14, 0.12], lid: [0.94, 0.72], tilt: 0.03, smile: -0.2, open: 0.58, w: 0.78 },
+  angry: { brow: [-0.14, 0.06], lid: [0.4, 0.36], tilt: -0.17, smile: -0.45, open: 0.08, w: 0.95 },
   determined: { brow: [-0.08, 0.04], lid: [0.48, 0.38], tilt: -0.09, smile: -0.12, open: 0.04, w: 0.95 },
   smile: { brow: [0.02, 0.03], lid: [0.58, 0.34], tilt: 0.0, smile: 0.75, open: 0.06, w: 1.1 },
   happy: { brow: [0.04, 0.05], lid: [0.54, 0.3], tilt: 0.01, smile: 0.85, open: 0.15, w: 1.12 },
   laugh: { brow: [0.05, 0.07], lid: [0.38, 0.18], tilt: 0.02, smile: 0.95, open: 0.5, w: 1.15 },
-  evil: { brow: [-0.11, 0.09], lid: [0.44, 0.3], tilt: -0.13, smile: 0.95, open: 0.42, w: 1.3 },
+  evil: { brow: [-0.12, 0.09], lid: [0.44, 0.3], tilt: -0.13, smile: 0.95, open: 0.42, w: 1.3 },
   mysterious: { brow: [-0.06, 0.06], lid: [0.36, 0.28], tilt: -0.08, smile: 0.25, open: 0.04, w: 0.95 },
   suspicious: { brow: [-0.06, 0.04], lid: [0.26, 0.24], tilt: -0.05, smile: -0.15, open: 0, w: 0.9 },
   thinking: { brow: [0.01, 0.08], lid: [0.42, 0.36], tilt: 0.03, smile: -0.1, open: 0, w: 0.85 },
@@ -79,22 +79,15 @@ const DEF: any = {
   lips: { full: 1, color: null },
   brows: { thick: 1, color: '#20110d' },
   blush: 0.5,
-  freckles: 0,
-  mole: false,
   bindi: null,
-  sindoor: false,
-  tilak: null,
-  hair: { style: 'khula', color: '#17100f', line: 0.62, part: true },
+  hair: { style: 'khula', color: '#17100f', line: 0.62, part: true, tufts: false },
   beard: null,
   moustache: null,
   head: null,
   wrap: null,
   dress: { type: 'kurta', base: '#a1243a', accent: '#e8b04a', motif: 'buti', border: '#d9a13b' },
-  jewel: { nath: null, jhumka: false, tikka: false, haar: false, bangles: '#d9a13b' },
-  glasses: false,
-  claws: false,
+  jewel: { jhumka: false, haar: false, bangles: '#d9a13b' },
   fangs: false,
-  stitched: false,
   veins: false,
 };
 
@@ -112,10 +105,18 @@ function merge(a: any, b: any): any {
 
 export interface CinemaApplyOpts {
   expr?: string;
+  exprTo?: string;
+  exprMix?: number;
   look?: [number, number];
+  lookTo?: [number, number];
+  lookMix?: number;
   head?: [number, number, number];
+  headTo?: [number, number, number];
+  headMix?: number;
   pose?: string;
-  tear?: number | boolean;
+  poseTo?: string;
+  poseMix?: number;
+  walking?: number; // 0..1 walk cycle intensity
   vis?: [number, number, number] | null;
   t?: number;
   st?: number;
@@ -159,10 +160,10 @@ export const ARCHETYPE_SPECS: Record<CharacterArchetype, any> = {
     age: 0.25,
     skin: 'gehua',
     blush: 0.25,
-    eyes: { size: 1.0, gap: 0.315, y: 0.1, iris: '#4a2511', lash: false },
+    eyes: { size: 1.02, gap: 0.315, y: 0.1, iris: '#4a2511', lash: false },
     brows: { thick: 1.25, color: '#1a0f0c' },
     lips: { full: 0.85 },
-    hair: { style: 'short', color: '#181210', line: 0.64, part: true, fringe: false },
+    hair: { style: 'short', color: '#181210', line: 0.65, part: true, tufts: true },
     dress: { type: 'kurta', base: '#1e4b6e', accent: '#d89b3c', motif: 'buti', border: '#c98e32' },
     jewel: { bangles: null },
   },
@@ -184,7 +185,7 @@ export const ARCHETYPE_SPECS: Record<CharacterArchetype, any> = {
     blush: 0.12,
     eyes: { size: 0.96, gap: 0.315, y: 0.1, iris: '#3d2212', lash: false },
     brows: { thick: 1.35, color: '#8a8682' },
-    hair: { style: 'short', color: '#8a8682', line: 0.66, part: false },
+    hair: { style: 'short', color: '#8a8682', line: 0.66, part: false, tufts: false },
     moustache: 'bada',
     beard: 'chhoti',
     head: { type: 'pagdi', base: '#c85a17', accent: '#f2c14e', motif: 'leheriya' },
@@ -283,7 +284,6 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
   const head = new THREE.Group();
   const neckP = new THREE.Group();
 
-  // Performance-tuned analytic head grid (84x72 looks super smooth and runs 30fps on mobile)
   const NU_H = 84;
   const NV_H = 72;
   const hg = gridGeo(NU_H, NV_H);
@@ -418,7 +418,7 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     }
   }
 
-  // Eyes with painted iris, catchlight, and blinking upper/lower eyelids
+  // Eyes
   const er = 0.215 * ey.size;
   const eyes: { g: THREE.Group; gz: THREE.Group; up: THREE.Group; lo: THREE.Group; s: number }[] = [];
   const irisT = canvasTex('iris' + ey.iris + ghost, 128, 128, (x, w, h) => {
@@ -557,7 +557,7 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     return { g, s };
   });
 
-  // Sculpted mouth (upper lip, lower lip, cavity, teeth, tongue)
+  // Mouth
   const lipC = S0.lips.color
     ? new THREE.Color(S0.lips.color)
     : skinC.clone().multiply(new THREE.Color(ghost ? '#5a3050' : S0.gender === 'm' ? '#e39a88' : '#ee7a72'));
@@ -685,7 +685,7 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     }
   };
 
-  // Hair material + moustache / beard
+  // Hair material
   const hairM = mat({
     color: S0.hair.color,
     map: canvasTex('hr', 256, 128, (x, w, h, r) => {
@@ -739,14 +739,13 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     }
   }
 
-  // Hair cap — strictly respects hairline (NEVER covers eyes or brows!)
   const hs = S0.hair.style;
   const hline = (ph: number) => {
     const a = Math.abs(ph);
     return a < 0.95
-      ? lerp(S0.hair.line, 0.44, Math.pow(a / 0.95, 2))
+      ? lerp(S0.hair.line, 0.46, Math.pow(a / 0.95, 2))
       : a < 1.5
-      ? lerp(0.44, -0.18, smooth(0.95, 1.5, a))
+      ? lerp(0.46, -0.18, smooth(0.95, 1.5, a))
       : lerp(-0.18, -0.6, smooth(1.5, 2.4, a));
   };
 
@@ -758,9 +757,9 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
         const ph = (u * 2 - 1) * PI;
         const y0 = hline(ph);
         const y = lerp(y0, 1.0, 1 - Math.pow(1 - v, 1.7)) * H * 0.9999;
-        const th = 0.075 * Math.pow(smooth(0, 0.16, v), 0.6) - 0.02;
+        const th = 0.08 * Math.pow(smooth(0, 0.16, v), 0.6) - 0.02;
         const groove = S0.hair.part ? 0.045 * gauss(ph, 0.09) * smooth(0, 0.1, v) * (Math.abs(ph) < PI / 2 ? 1 : 0) : 0;
-        const k = th - groove + 0.012 * Math.sin(ph * 28 + v * 4) * smooth(0.02, 0.2, v) * (1 - v);
+        const k = th - groove + 0.015 * Math.sin(ph * 28 + v * 4) * smooth(0.02, 0.2, v) * (1 - v);
         const r = rx(y);
         const z = rz(y);
         const n = V(Math.sin(ph) / Math.max(r, 0.05), (y / (H * H)) * 1.1, Math.cos(ph) / Math.max(z, 0.05)).normalize();
@@ -773,6 +772,17 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     const uvAttr = g.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uvAttr.count; i++) uvAttr.setX(i, uvAttr.getX(i) * 3);
     head.add(new THREE.Mesh(g, hairM));
+  }
+
+  // Stylized swept-up front hair tufts for young male (adds Pixar-like silhouette above forehead, never touches eyes)
+  if (S0.hair.tufts) {
+    for (let i = 0; i < 11; i++) {
+      const u = (i / 10) * 2 - 1;
+      const p0 = V(u * 0.42, 0.86 * H, surf(u * 0.42, 0.86 * H) + 0.04);
+      const p1 = V(u * 0.48 + 0.08, 0.96 * H, surf(u * 0.42, 0.82 * H) + 0.16);
+      const p2 = V(u * 0.55 + 0.14, 0.68 * H, surf(u * 0.55, 0.68 * H) + 0.12);
+      head.add(tube(spline([p0, p1, p2], 8), (v) => 0.068 * Math.sin(PI * clamp(v * 0.85 + 0.1)) + 0.006, hairM, 6));
+    }
   }
 
   const swing: THREE.Group[] = [];
@@ -841,7 +851,7 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     strands(14, -1.3, 0.12, 0.65, 0.7);
   }
 
-  // Headgear (Pagdi) & Jewellery
+  // Headgear & Jewellery
   const hd = S0.head;
   if (hd && hd.type === 'pagdi') {
     const m = mat({ map: fabric(hd.motif || 'leheriya', hd.base, hd.accent, [5, 0.8]), roughness: 0.8 });
@@ -879,8 +889,8 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     [0.3, 0.93 * flare],
     [0.52, 0.8],
     [0.7, 0.79],
-    [0.84, 0.76],
-    [0.93, 0.5],
+    [0.84, 0.8],
+    [0.93, 0.52],
     [1, 0.27],
   ]);
   const bg = gridGeo(56, 36);
@@ -922,9 +932,13 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
   }
 
   if (D.type === 'kurta') {
+    // Mandarin collar + placket buttons
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.065, 8, 24), borderM);
+    at(collar, 0, L * 0.96, 0, PI / 2, 0, 0);
+    body.add(collar);
     for (let i = 0; i < 6; i++) {
       const v = 0.9 - i * 0.062;
-      body.add(at(ball(0.034, gM, 1, 1, 1, 8), 0, v * L, br(v) * nar * 0.76 + 0.02));
+      body.add(at(ball(0.036, gM, 1, 1, 1, 8), 0, v * L, br(v) * nar * 0.76 + 0.025));
     }
   } else if (D.type === 'saree') {
     const sg = gridGeo(12, 26);
@@ -939,7 +953,6 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     body.add(new THREE.Mesh(sg, mat({ map: fabric(D.motif, D.base, D.accent, [1.2, 4]), side: THREE.DoubleSide, roughness: 0.85 })));
   }
 
-  // Neck + necklace + shawl wrap
   body.add(at(cyl(0.255, 0.33, 0.62, skinM, 18), 0, L - 0.02, -0.05));
   if (jw.haar) {
     for (let i = -6; i <= 6; i++) {
@@ -978,10 +991,10 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     }
   }
 
-  // Articulated IK Arms & Hands
+  // IK Arms & Hands
   const slM = mat({ map: fabric(D.motif, D.base, D.accent, [2, 3]), roughness: 0.85 });
   const arms = [-1, 1].map((s) => {
-    const sh = V(s * 0.7 * nar, L * 0.845, 0.02);
+    const sh = V(s * 0.72 * nar, L * 0.845, 0.02);
     const geo = gridGeo(12, 16);
     const skin = gridGeo(10, 6);
     const m1 = new THREE.Mesh(geo, slM);
@@ -1061,36 +1074,36 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const POSE: Record<string, any[][]> = {
     hang: [
-      [0.12, -1.95, 0.1, 0.35, 1.5],
-      [0.12, -1.95, 0.1, 0.35, 1.5],
+      [0.14, -1.9, 0.14, 0.35, 1.5],
+      [0.14, -1.9, 0.14, 0.35, 1.5],
     ],
     point: [
-      [0.35, -0.1, 1.75, 'point', 0],
-      [0.12, -1.95, 0.1, 0.35, 1.5],
+      [0.35, -0.05, 1.75, 'point', 0],
+      [0.14, -1.85, 0.14, 0.35, 1.5],
     ],
     stop: [
-      [0.35, 0.35, 1.05, 0.05, 0, 1.2],
-      [0.12, -1.95, 0.1, 0.35, 1.5],
+      [0.35, 0.35, 1.1, 0.05, 0, 1.2],
+      [0.14, -1.85, 0.14, 0.35, 1.5],
     ],
     wave: [
       [0.75, 0.95, 0.45, 0.05, 0, 1.2],
-      [0.12, -1.95, 0.1, 0.35, 1.5],
+      [0.14, -1.85, 0.14, 0.35, 1.5],
     ],
     mouth: [
       [-0.3, 0.42, 0.98, 0.3, 3.0, 0.9],
-      [0.12, -1.95, 0.1, 0.35, 1.5],
+      [0.14, -1.85, 0.14, 0.35, 1.5],
     ],
     chest: [
       [-0.42, -0.52, 0.86, 0.25, 3.1, 0.6],
-      [0.12, -1.95, 0.1, 0.35, 1.5],
+      [0.14, -1.85, 0.14, 0.35, 1.5],
     ],
     scared: [
-      [-0.22, 0.12, 0.95, 0.75, 3.1, 0.7],
-      [-0.22, 0.0, 0.95, 0.75, 3.1, 0.7],
+      [-0.22, 0.15, 0.98, 0.72, 3.1, 0.75],
+      [-0.22, 0.02, 0.98, 0.72, 3.1, 0.75],
     ],
     reach: [
-      [0.05, -0.15, 1.85, 0.45, 0, 0.4],
-      [0.05, -0.15, 1.85, 0.45, 0, 0.4],
+      [0.05, -0.1, 1.85, 0.45, 0, 0.4],
+      [0.05, -0.1, 1.85, 0.45, 0, 0.4],
     ],
   };
 
@@ -1099,28 +1112,42 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
   const apply = (a: CinemaApplyOpts) => {
     const t = a.t || 0;
     const sd = id.length * 1.7 + id.charCodeAt(0);
-    const E = EXPR[a.expr || 'neutral'] || EXPR.neutral;
+    const E0 = EXPR[a.expr || 'neutral'] || EXPR.neutral;
+    const E1 = EXPR[a.exprTo || a.expr || 'neutral'] || E0;
+    const ek = ez(a.exprMix ?? 0);
+    const E = {
+      bi: lerp(E0.brow[0], E1.brow[0], ek),
+      bo: lerp(E0.brow[1], E1.brow[1], ek),
+      lu: lerp(E0.lid[0], E1.lid[0], ek),
+      ll: lerp(E0.lid[1], E1.lid[1], ek),
+      ti: lerp(E0.tilt, E1.tilt, ek),
+      sm: lerp(E0.smile, E1.smile, ek),
+      op: lerp(E0.open, E1.open, ek),
+      w: lerp(E0.w, E1.w, ek),
+    };
 
     const per = 2.9 + ((sd * 13) % 10) / 8;
     const bt = (t + sd) % per;
     const bl = a.noBlink || ghost ? 0 : bt < 0.09 ? ez(bt / 0.09) : bt < 0.2 ? 1 - ez((bt - 0.09) / 0.11) : 0;
 
-    const lk = a.look || [0, 0];
+    const lk0 = a.look || [0, 0];
+    const lk1 = a.lookTo || lk0;
+    const lmk = ez(a.lookMix ?? 0);
     const dart = 0.045 * Math.sign(Math.sin(t * 1.9 + sd));
-    const gy = lk[0] + dart * 0.6;
-    const gx = lk[1];
+    const gy = lerp(lk0[0], lk1[0], lmk) + dart * 0.6;
+    const gx = lerp(lk0[1], lk1[1], lmk);
 
     for (const e of eyes) {
       e.gz.rotation.set(-gx * 0.55, gy * 0.62 - e.s * 0.07 * (1 - Math.abs(gy)), 0);
-      e.up.rotation.x = -lerp(E.lid[0] + gx * 0.22, -0.36, bl);
-      e.lo.rotation.x = lerp(E.lid[1] - gx * 0.06, 0.4, bl);
-      e.g.rotation.z = -e.s * E.tilt;
+      e.up.rotation.x = -lerp(E.lu + gx * 0.22, -0.36, bl);
+      e.lo.rotation.x = lerp(E.ll - gx * 0.06, 0.4, bl);
+      e.g.rotation.z = -e.s * E.ti;
     }
 
     const talk = Boolean(a.vis && a.vis[0] > 0.02);
     for (const b of brows) {
       const p: THREE.Vector3[] = [];
-      const arch = 0.055 + 0.02 * (1 - E.brow[0] * 3);
+      const arch = 0.055 + 0.02 * (1 - E.bi * 3);
       for (let i = 0; i <= 14; i++) {
         const q = i / 14;
         const x = b.s * lerp(0.115, 0.56, q);
@@ -1128,9 +1155,9 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
           eY +
           0.285 +
           arch * Math.sin(PI * Math.min(1, q * 0.86 + 0.05)) +
-          lerp(E.brow[0], E.brow[1], q) -
+          lerp(E.bi, E.bo, q) -
           (q > 0.7 ? (q - 0.7) * 0.22 : 0) +
-          (talk ? 0.012 * Math.sin(t * 5) : 0) -
+          (talk ? 0.014 * Math.sin(t * 5.5) : 0) -
           bl * 0.012;
         p.push(V(x, y, surf(x, y) + 0.01));
       }
@@ -1140,45 +1167,57 @@ export function makeCinemaChar(id: string, specInput: any = {}): CinemaChar {
     const v = a.vis;
     if (v) {
       updateMouth(
-        Math.max(v[0] * (1 + 0.25 * E.open), E.open * 0.25 * (v[0] > 0.02 ? 1 : 0.3)),
-        E.smile * 0.8 * (1 - v[2] * 0.7),
+        Math.max(v[0] * (1 + 0.25 * E.op), E.op * 0.25 * (v[0] > 0.02 ? 1 : 0.3)),
+        E.sm * 0.8 * (1 - v[2] * 0.7),
         lerp(E.w, 1, 0.4) * v[1],
         v[2]
       );
     } else {
-      updateMouth(E.open, E.smile, E.w, 0);
+      updateMouth(E.op, E.sm, E.w, 0);
     }
 
-    const hh = a.head || [0, 0, 0];
-    const shk = a.shake ? a.shake * Math.sin(t * 41) * 0.02 : 0;
-    const nod = v ? v[0] * 0.055 : 0;
+    const h0 = a.head || [0, 0, 0];
+    const h1 = a.headTo || h0;
+    const hk = ez(a.headMix ?? 0);
+    const hh = [lerp(h0[0], h1[0], hk), lerp(h0[1], h1[1], hk), lerp(h0[2], h1[2], hk)];
+    const shk = a.shake ? a.shake * Math.sin(t * 41) * 0.025 : 0;
+    const nod = v ? v[0] * 0.06 : 0;
     head.rotation.set(
-      -hh[1] + 0.018 * wob(t, sd) + nod,
-      hh[0] + 0.03 * wob(t * 0.8, sd + 2) + shk,
-      -hh[2] + 0.022 * wob(t * 0.7, sd + 4),
+      -hh[1] + 0.022 * wob(t, sd) + nod,
+      hh[0] + 0.035 * wob(t * 0.8, sd + 2) + shk,
+      -hh[2] + 0.025 * wob(t * 0.7, sd + 4),
       'YXZ'
     );
     const piv = V(0, -0.78, -0.1);
     head.position.copy(piv.clone().sub(piv.clone().applyEuler(head.rotation)));
-    head.position.y += 0.01 * Math.sin(t * 2.2 + sd);
+    head.position.y += 0.012 * Math.sin(t * 2.4 + sd);
     head.updateMatrix();
 
-    body.rotation.set(a.lean || 0, 0, 0.008 * wob(t * 0.6, sd));
+    const wk = a.walking || 0;
+    const walkSway = wk * Math.sin(t * 6.5) * 0.055;
+    const walkLean = wk * 0.07;
+    body.rotation.set((a.lean || 0) + walkLean, wk * Math.sin(t * 6.5) * 0.08, 0.012 * wob(t * 0.6, sd) + walkSway);
     body.updateMatrix();
     neckP.position.set(0, headY, 0).applyMatrix4(body.matrix);
 
     swing.forEach((g, i) => {
-      g.rotation.z = (g.userData.z ?? (g.userData.z = g.rotation.z)) + 0.05 * Math.sin(t * 2.1 + i * 2) - head.rotation.z * 0.7;
-      g.rotation.x = 0.05 * Math.sin(t * 1.7 + i) - head.rotation.x * 0.7;
+      g.rotation.z = (g.userData.z ?? (g.userData.z = g.rotation.z)) + 0.06 * Math.sin(t * 2.5 + i * 2) - head.rotation.z * 0.7;
+      g.rotation.x = 0.06 * Math.sin(t * 2.0 + i) - head.rotation.x * 0.7;
     });
 
     const P0 = POSE[a.pose || 'hang'] || POSE.hang;
+    const P1 = POSE[a.poseTo || a.pose || 'hang'] || P0;
+    const pk = ez(a.poseMix ?? 0);
     arms.forEach((A, i) => {
       const p = P0[i];
-      const wv = a.pose === 'wave' && i === 0 ? 0.22 * Math.sin(t * 9) : 0;
+      const q = P1[i];
+      const w = (j: number) => lerp((p[j] as number) ?? 0.5, (q[j] as number) ?? 0.5, pk);
+      const wv = (a.poseTo || a.pose) === 'wave' && i === 0 ? 0.22 * Math.sin(t * 9) : 0;
       const tr = (a.tremble || 0) * 0.03 * Math.sin(t * 47 + i);
-      const tgt = T(A.s, (p[0] as number) + wv + tr, (p[1] as number) + 0.02 * Math.sin(t * 2 + i) + tr, p[2] as number);
-      updateArm(A, tgt, p[3] as number | string, (p[4] as number) || 0, (p[5] as number) ?? 0.5);
+      const walkSwingZ = wk * Math.sin(t * 6.5 + i * PI) * 0.65;
+      const tgt = T(A.s, w(0) + wv + tr, w(1) + 0.025 * Math.sin(t * 2.2 + i) + tr, w(2) + walkSwingZ);
+      const curl = pk > 0.5 ? q[3] : p[3];
+      updateArm(A, tgt, curl as number | string, lerp((p[4] as number) || 0, (q[4] as number) || 0, pk), w(5));
     });
   };
 

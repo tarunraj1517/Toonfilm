@@ -99,7 +99,7 @@ function actionToPose(action?: string, expression?: string): string {
   if (a === 'run') return 'stop';
   if (a === 'talk' && (e === 'worried' || e === 'sad')) return 'chest';
   if (a === 'talk') return 'mouth';
-  return 'hang';
+  return 'point';
 }
 
 function startAmbientDrone(audioCtx: AudioContext, dest: MediaStreamAudioDestinationNode) {
@@ -130,7 +130,7 @@ function startAmbientDrone(audioCtx: AudioContext, dest: MediaStreamAudioDestina
       osc1.stop(audioCtx.currentTime + 0.35);
       osc2.stop(audioCtx.currentTime + 0.35);
     } catch {
-      // ignore stop errors
+      // ignore
     }
   };
 }
@@ -140,9 +140,9 @@ function playSuspenseHit(audioCtx: AudioContext, dest: MediaStreamAudioDestinati
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, audioCtx.currentTime);
+    osc.frequency.setValueAtTime(115, audioCtx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(34, audioCtx.currentTime + 0.45);
-    g.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    g.gain.setValueAtTime(0.2, audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
     osc.connect(g);
     g.connect(dest);
@@ -182,13 +182,11 @@ export async function renderScenesToVideo(
   outCanvas.height = height;
   const ctx = outCanvas.getContext('2d')!;
 
-  // Bloom offscreen canvas (matching cinematic soft-glow pipeline)
   const bloomCanvas = document.createElement('canvas');
   bloomCanvas.width = Math.max(48, (width / 10) | 0);
   bloomCanvas.height = Math.max(48, (height / 10) | 0);
   const bctx = bloomCanvas.getContext('2d')!;
 
-  // Build reusable doll-style Indian 3D cast
   const cast: Record<CharacterArchetype, CinemaChar> = {
     young_male: makeCinemaChar('rahul', ARCHETYPE_SPECS.young_male),
     female: makeCinemaChar('riya', ARCHETYPE_SPECS.female),
@@ -196,8 +194,6 @@ export async function renderScenesToVideo(
     ghost: makeCinemaChar('bhoot', ARCHETYPE_SPECS.ghost),
   };
 
-  // Pre-build only the sets used across scenes
-  const hintText = scenes.map((s) => `${s.location || ''} ${s.characters?.[0]?.dialogue || ''}`).join(' ');
   const setCache: Partial<Record<SetKey, { g: THREE.Group; tick: (t: number) => void }>> = {};
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -216,7 +212,7 @@ export async function renderScenesToVideo(
     mimeCandidates.find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
   const ext = chosenMime.includes('mp4') ? 'mp4' : 'webm';
   const recorder = chosenMime
-    ? new MediaRecorder(combined, { mimeType: chosenMime, videoBitsPerSecond: 3200000 })
+    ? new MediaRecorder(combined, { mimeType: chosenMime, videoBitsPerSecond: 3400000 })
     : new MediaRecorder(combined);
 
   const recordedChunks: BlobPart[] = [];
@@ -225,35 +221,38 @@ export async function renderScenesToVideo(
   };
   recorder.start(250);
 
-  const VH: Record<string, number> = {
-    closeup: 4.1,
-    medium: 5.4,
-    wide: 8.6,
-  };
+  const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 180);
 
-  const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 180);
+  let prevSet: SetKey | undefined;
+  let prevLight: string | undefined;
 
   for (let i = 0; i < scenes.length; i++) {
     const sc = scenes[i];
-    const ch = sc.characters[0] || { id: 'rahul', name: 'Rahul', action: 'talk', expression: 'scared', dialogue: '' };
+    const ch = sc.characters[0] || { id: 'rahul', name: 'Rahul', action: 'walk', expression: 'scared', dialogue: '' };
     const clip = sceneAudios.find((a) => a.scene === sc.scene) || sceneAudios[i];
     const speakerType = detectArchetype(ch.id, ch.name);
 
-    onProgress(`Rendering Cinema 3D Scene ${i + 1}/${scenes.length} (${ch.name})...`, Math.round((i / scenes.length) * 88) + 6);
+    onProgress(
+      `Rendering Cinema 3D Scene ${i + 1}/${scenes.length} (${ch.name})...`,
+      Math.round((i / scenes.length) * 88) + 6
+    );
 
-    const setKey = resolveSetKey(sc.location, hintText);
+    // Per-scene set & lighting — guaranteed to change cleanly between scenes!
+    const sceneText = `${sc.location || ''} ${ch.dialogue || ''}`;
+    const setKey = resolveSetKey(sc.location, sceneText, i, prevSet);
+    prevSet = setKey;
     if (!setCache[setKey]) setCache[setKey] = SETS[setKey]();
     const activeSet = setCache[setKey]!;
 
-    const lightKey = resolveLightKey(sc.lighting, ch.expression);
+    const lightKey = resolveLightKey(sc.lighting, ch.expression, i, prevLight);
+    prevLight = lightKey;
     const L = LIGHT_MOODS[lightKey] || LIGHT_MOODS.diya;
 
     const threeScene = new THREE.Scene();
     threeScene.background = new THREE.Color(L.fog);
-    threeScene.fog = new THREE.Fog(L.fog, 14, 65);
+    threeScene.fog = new THREE.Fog(L.fog, 14, 62);
     threeScene.add(activeSet.g);
 
-    // Lights that follow camera side so faces always read cleanly
     const hemi = new THREE.HemisphereLight(L.sky, L.gr, L.fp);
     const keyLight = new THREE.DirectionalLight(L.key, L.kp);
     keyLight.castShadow = true;
@@ -262,35 +261,39 @@ export async function renderScenesToVideo(
     keyLight.shadow.normalBias = 0.025;
     const rimLight = new THREE.DirectionalLight(L.rim, L.rp);
     threeScene.add(hemi, keyLight, keyLight.target, rimLight, rimLight.target);
-    renderer.toneMappingExposure = L.ex * 1.06;
+    renderer.toneMappingExposure = L.ex * 1.08;
 
-    // Floating dust motes (Mausam depth layer)
     const dust: THREE.Mesh[] = [];
     const rDust = rng('dust_' + i);
     for (let d = 0; d < 28; d++) {
-      const mote = ball(0.01 + rDust() * 0.012, glow(L.key, 0.8), 1, 1, 1, 6);
+      const mote = ball(0.012 + rDust() * 0.012, glow(L.key, 0.85), 1, 1, 1, 6);
       mote.userData.p = [(rDust() - 0.5) * 9, rDust() * 7.5, -1.0 - rDust() * 3.5, rDust() * 9];
       threeScene.add(mote);
       dust.push(mote);
     }
 
-    // Place speaker & co-star cleanly
+    // Active speaker + visible co-star interacting in the scene!
     const activeChar = cast[speakerType];
-    const coStarType: CharacterArchetype =
-      speakerType === 'young_male' ? 'female' : speakerType === 'female' ? 'young_male' : 'young_male';
+    const coStarCycle: CharacterArchetype[] = ['female', 'old_male', 'ghost', 'young_male'];
+    let coStarType = coStarCycle[i % coStarCycle.length];
+    if (coStarType === speakerType) coStarType = coStarCycle[(i + 1) % coStarCycle.length];
     const coStar = cast[coStarType];
 
-    activeChar.root.position.set(0, 0, 0.6);
-    activeChar.root.rotation.y = 0.08;
-    coStar.root.position.set(speakerType === 'young_male' ? 2.35 : -2.35, 0, -0.5);
-    coStar.root.rotation.y = speakerType === 'young_male' ? -0.45 : 0.45;
+    // Physical movement choreography for Shot A (walking in / approaching / turning)
+    const dirSign = i % 2 === 0 ? 1 : -1;
+    const startPos = V(-dirSign * 1.75, 0, -1.35);
+    const endPos = V(-dirSign * 0.55, 0, 0.75);
+    const coStarPos = V(dirSign * 1.25, 0, 0.15);
+
+    coStar.root.position.copy(coStarPos);
+    coStar.root.rotation.y = -dirSign * 0.52;
     threeScene.add(activeChar.root, coStar.root);
 
-    if (ch.expression === 'shocked' || ch.expression === 'scared' || ch.expression === 'evil') {
+    if (ch.expression === 'shocked' || ch.expression === 'scared' || ch.expression === 'evil' || i === scenes.length - 1) {
       playSuspenseHit(audioCtx, dest);
     }
 
-    let sceneMs = Math.max(3600, Math.min(10000, (sc.duration || 6) * 1000));
+    let sceneMs = Math.max(3800, Math.min(10000, (sc.duration || 6) * 1000));
     if (clip && clip.audioBase64) {
       try {
         const decoded = await audioCtx.decodeAudioData(base64ToArrayBuffer(clip.audioBase64));
@@ -302,15 +305,16 @@ export async function renderScenesToVideo(
         src.connect(analyser);
         analyser.connect(dest);
         src.start();
-        sceneMs = Math.max(3200, Math.round((decoded.duration / rate) * 1000) + 520);
+        sceneMs = Math.max(3400, Math.round((decoded.duration / rate) * 1000) + 520);
       } catch {
         // fallback timing
       }
     }
 
-    const shotType = sc.camera?.shot || (i % 2 === 0 ? 'closeup' : 'medium');
     const isFear = ['scared', 'shocked', 'evil', 'mysterious'].includes(ch.expression || '');
-    const pose = actionToPose(ch.action, ch.expression);
+    const targetPose = actionToPose(ch.action, ch.expression);
+    const startExpr = isFear ? 'worried' : 'neutral';
+    const targetExpr = ch.expression || 'scared';
 
     const startTime = performance.now();
     await new Promise<void>((resolve) => {
@@ -319,9 +323,27 @@ export async function renderScenesToVideo(
         const st = elapsed / 1000;
         const t = i * 10 + st;
         const u = clamp(elapsed / sceneMs);
-        const k = lerp(u, ez(u), 0.5);
+
+        // 2-Shot Cinema Cut inside every scene:
+        // Shot A (0 -> 0.45): Wide/Medium Action shot — character walks in + co-star reacts in the 3D set
+        // Shot B (0.45 -> 1.0): Hard cut to Dramatic Reaction Closeup with slow push-in + gesture transition
+        const isShotB = u >= 0.45;
+        const shotU = isShotB ? clamp((u - 0.45) / 0.55) : clamp(u / 0.45);
+        const k = lerp(shotU, ez(shotU), 0.5);
 
         activeSet.tick(t);
+
+        // Physical walking locomotion in Shot A, settles into dramatic acting stance in Shot B
+        const moveK = isShotB ? 1 : ez(shotU);
+        const walkIntensity = isShotB ? 0 : Math.sin(shotU * Math.PI);
+        const walkBob = walkIntensity * Math.abs(Math.sin(st * 6.5)) * 0.14;
+        activeChar.root.position.set(
+          lerp(startPos.x, endPos.x, moveK),
+          walkBob,
+          lerp(startPos.z, endPos.z, moveK)
+        );
+        // Turn body toward co-star while walking, then turn toward camera in Closeup
+        activeChar.root.rotation.y = lerp(dirSign * 0.42, dirSign * 0.08, isShotB ? ez(shotU * 1.4) : 0);
 
         // Live audio-reactive lip-sync viseme
         analyser.getByteFrequencyData(freqData);
@@ -333,59 +355,84 @@ export async function renderScenesToVideo(
         const mouthW = 0.96 + Math.sin(t * 11) * 0.1 * env;
 
         activeChar.apply({
-          expr: ch.expression || 'neutral',
-          pose,
+          expr: startExpr,
+          exprTo: targetExpr,
+          exprMix: isShotB ? clamp(shotU * 1.8) : clamp(shotU * 0.5),
+          pose: isShotB ? 'hang' : 'hang',
+          poseTo: targetPose,
+          poseMix: isShotB ? clamp(shotU * 1.6) : 0.15,
+          walking: walkIntensity,
           t,
           st,
           vis: [open, mouthW, puck],
-          look: [Math.sin(st * 0.8) * 0.12, 0.02],
-          head: [Math.sin(st * 0.6) * 0.08, isFear ? 0.04 : 0, isFear ? 0.04 : 0],
-          tremble: isFear ? 0.45 : 0,
-          shake: ch.expression === 'shocked' && st < 0.8 ? 0.8 : 0,
+          look: [dirSign * 0.28, 0.02],
+          lookTo: [0, 0.03],
+          lookMix: isShotB ? clamp(shotU * 2.0) : 0,
+          head: [dirSign * 0.16, 0, 0],
+          headTo: [-dirSign * 0.06, isFear ? 0.05 : 0, isFear ? dirSign * 0.05 : 0],
+          headMix: isShotB ? clamp(shotU * 1.6) : 0,
+          tremble: isFear && isShotB ? 0.5 : 0,
+          shake: ch.expression === 'shocked' && isShotB && shotU < 0.35 ? 0.9 : 0,
         });
 
         coStar.apply({
-          expr: isFear ? 'worried' : 'neutral',
-          pose: 'hang',
+          expr: isFear ? 'scared' : 'suspicious',
+          pose: isFear ? 'chest' : 'hang',
+          poseTo: isFear ? 'scared' : 'point',
+          poseMix: isShotB ? 0.8 : shotU * 0.5,
           t,
           st,
           vis: null,
-          look: [speakerType === 'young_male' ? -0.35 : 0.35, 0],
+          look: [-dirSign * 0.38, 0.02],
+          head: [-dirSign * 0.18, 0, 0],
         });
 
-        // Cinematic framing — ALWAYS centers active speaker's face in 9:16 & 16:9!
-        const base = activeChar.headWorld();
-        const pushTarget = sc.camera?.movement?.includes('zoom') ? 0.84 : 0.91;
-        const vh = (VH[shotType] || 4.4) * (wide ? 0.9 : 1.04) * lerp(1, pushTarget, k);
-        const d = vh / 2 / Math.tan((30 * Math.PI) / 360);
-        const startAng = i % 2 === 0 ? 11 : -11;
-        const ang = (lerp(startAng, startAng * 0.55, k) * Math.PI) / 180;
-        const el = (2.5 * Math.PI) / 180;
+        // Dynamic Camera Framing:
+        // Shot A: Wide/Medium Two-Shot sweeping across the set so the full environment & movement read clearly
+        // Shot B: Tight Dramatic Closeup centered on speaker's face with slow push-in + Dutch roll
+        let aim: THREE.Vector3;
+        let vh: number;
+        let angDeg: number;
+        let elDeg: number;
 
-        const aim = base.clone();
-        aim.y -= (wide ? 0.04 : 0.07) * vh;
+        if (!isShotB) {
+          const midX = (activeChar.root.position.x + coStar.root.position.x) * 0.45;
+          aim = V(midX, 3.65, (activeChar.root.position.z + coStar.root.position.z) * 0.5);
+          vh = (wide ? 6.8 : 7.8) * lerp(1.06, 0.92, k);
+          angDeg = lerp(dirSign * 22, dirSign * 6, k);
+          elDeg = 5.5;
+        } else {
+          const hPos = activeChar.headWorld();
+          aim = hPos.clone();
+          vh = (wide ? 3.7 : 4.2) * lerp(1.0, 0.85, k);
+          aim.y -= (wide ? 0.03 : 0.06) * vh;
+          angDeg = lerp(-dirSign * 14, -dirSign * 5, k);
+          elDeg = isFear ? -1.5 : 2.0;
+        }
+
+        const d = vh / 2 / Math.tan((32 * Math.PI) / 360);
+        const ang = (angDeg * Math.PI) / 180;
+        const el = (elDeg * Math.PI) / 180;
 
         camera.position.set(
           aim.x + Math.sin(ang) * Math.cos(el) * d,
-          Math.max(0.5, aim.y + Math.sin(el) * d),
+          Math.max(0.6, aim.y + Math.sin(el) * d),
           aim.z + Math.cos(ang) * Math.cos(el) * d
         );
 
-        // Handheld breathing + shock shake
-        const shockShake = isFear && st < 0.55 ? (1 - st / 0.55) * 1.15 : 0;
-        camera.position.x += 0.011 * wob(t * 0.9, 1) * vh * 0.25 + shockShake * 0.032 * Math.sin(t * 61);
-        camera.position.y += 0.011 * wob(t * 0.8, 5) * vh * 0.25 + shockShake * 0.032 * Math.sin(t * 53 + 1);
+        const shockShake = isFear && isShotB && shotU < 0.25 ? (1 - shotU / 0.25) * 1.3 : 0;
+        camera.position.x += 0.012 * wob(t * 0.9, 1) * vh * 0.25 + shockShake * 0.036 * Math.sin(t * 61);
+        camera.position.y += 0.012 * wob(t * 0.8, 5) * vh * 0.25 + shockShake * 0.036 * Math.sin(t * 53 + 1);
         camera.lookAt(aim);
 
-        // Subtle Dutch roll on fear/suspense
-        const rollDeg = isFear ? lerp(0.5, 3.6, k) : 0;
+        const rollDeg = isFear && isShotB ? lerp(0.8, 4.2, k) * dirSign : 0;
         camera.rotateZ(((rollDeg + 0.22 * wob(t * 0.5, 8)) * Math.PI) / 180);
 
         // Camera-following key + rim lights
         const dir = V(Math.sin(ang + 0.72), L.low ? 0.14 : 0.62, Math.cos(ang + 0.72)).normalize();
         keyLight.target.position.copy(aim);
         keyLight.position.copy(aim).addScaledVector(dir, 18);
-        const sExt = Math.max(4, vh * 0.9);
+        const sExt = Math.max(5, vh * 0.95);
         keyLight.shadow.camera.left = -sExt;
         keyLight.shadow.camera.right = sExt;
         keyLight.shadow.camera.top = sExt;
@@ -398,12 +445,16 @@ export async function renderScenesToVideo(
 
         dust.forEach((b) => {
           const p = b.userData.p as number[];
-          b.position.set(aim.x + p[0] * (wide ? 1.8 : 1) + 0.25 * Math.sin(t * 0.5 + p[3]), ((p[1] + t * 0.14) % 7.5) + aim.y - 3.6, aim.z + p[2]);
+          b.position.set(
+            aim.x + p[0] * (wide ? 1.8 : 1) + 0.25 * Math.sin(t * 0.5 + p[3]),
+            ((p[1] + t * 0.14) % 7.5) + aim.y - 3.6,
+            aim.z + p[2]
+          );
         });
 
         renderer.render(threeScene, camera);
 
-        // 2D Cinema Compositor: 3D render + soft bloom + radial vignette + transitions + clean captions
+        // Cinema 2D compositor: soft bloom + radial vignette + transitions + clean captions
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
         ctx.filter = 'none';
@@ -432,10 +483,9 @@ export async function renderScenesToVideo(
         ctx.fillRect(0, 0, width, height);
         ctx.globalCompositeOperation = 'source-over';
 
-        // Smooth fade in/out at scene boundaries
         let fade = 0;
-        if (st < 0.32) fade = 1 - st / 0.32;
-        if (elapsed > sceneMs - 280) fade = Math.max(fade, (elapsed - (sceneMs - 280)) / 280);
+        if (st < 0.28) fade = 1 - st / 0.28;
+        if (elapsed > sceneMs - 240) fade = Math.max(fade, (elapsed - (sceneMs - 240)) / 240);
         if (fade > 0) {
           ctx.fillStyle = `rgba(0,0,0,${clamp(fade)})`;
           ctx.fillRect(0, 0, width, height);
