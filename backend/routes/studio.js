@@ -27,8 +27,8 @@ router.post('/script', async (req, res) => {
 
 router.post('/tts', async (req, res) => {
   try {
-    const { text, voice } = req.body;
-    const audio = await synthesizeSpeechBase64(text, voice);
+    const { text, voice, charId, charName } = req.body;
+    const audio = await synthesizeSpeechBase64(text, voice, charId, charName);
     res.json(audio);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -61,31 +61,10 @@ router.post('/render', async (req, res) => {
       return res.status(404).json({ error: 'Project not found' });
     }
 
-    const workerUrl = process.env.RENDER_WORKER_URL;
-    if (workerUrl) {
-      project.status = 'rendering';
-      await project.save();
-      const workerRes = await fetch(`${workerUrl}/render`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-worker-secret': process.env.WORKER_SECRET || '' },
-        body: JSON.stringify({ projectId: project._id.toString(), format: project.format, scenes: project.scenes })
-      });
-      if (!workerRes.ok) throw new Error('Render worker failed with status ' + workerRes.status);
-      const workerData = await workerRes.json();
-      project.status = 'rendered';
-      project.mp4Url = workerData.mp4Url;
-      project.r2ObjectKey = workerData.objectKey || null;
-      project.expiresAt = new Date(Date.now() + 48 * 3600 * 1000);
-      await project.save();
-      return res.json({ mode: 'cloud_worker', mp4Url: project.mp4Url, expiresAt: project.expiresAt, jobsRemaining: reservation.remaining });
-    }
-
-    // Zero-cost Hybrid Mode: Synthesize real Hindi voices on Render, record Three.js 3D video in browser
     const sceneAudios = await Promise.all(
       (project.scenes || []).map(async (sc) => {
         const ch = (sc.characters && sc.characters[0]) || {};
-        const voice = ch.voice || (ch.id === 'riya' ? 'hi-IN-SwaraNeural' : 'hi-IN-MadhurNeural');
-        const audio = await synthesizeSpeechBase64(ch.dialogue || 'Scene ready', voice);
+        const audio = await synthesizeSpeechBase64(ch.dialogue || 'Scene ready', ch.voice || '', ch.id || '', ch.name || '');
         return { scene: sc.scene, ...audio };
       })
     );
