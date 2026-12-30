@@ -11,6 +11,7 @@ import {
   ProjectRecord,
   SceneItem
 } from '../lib/api';
+import { renderScenesToVideo } from '../lib/videoRecorder';
 
 const ThreeStage = dynamic(() => import('../components/ThreeStage'), { ssr: false });
 
@@ -103,6 +104,7 @@ export default function ToonFilmApp() {
   ]);
   const [captionsOn, setCaptionsOn] = useState(true);
   const [expiryBadge, setExpiryBadge] = useState('Auto-delete: 48h after render');
+  const [videoExt, setVideoExt] = useState('webm');
 
   const [savedProjects, setSavedProjects] = useState<ProjectRecord[]>([]);
   const [projFilter, setProjFilter] = useState<'all' | 'rendered' | 'draft'>('all');
@@ -183,11 +185,25 @@ export default function ToonFilmApp() {
       notify('Pehle Step 2/3 se real script generate karo');
       return;
     }
-    setBusyMsg('Cloud render worker ko Scene JSON bheja ja raha hai...');
+    setBusyMsg('Hindi character voices generate ho rahi hain (Render Backend)...');
     try {
       const data = await triggerRender(project._id);
       if (data.error) {
         notify(data.error);
+        return;
+      }
+      if (data.mode === 'browser_render') {
+        const result = await renderScenesToVideo(
+          project.scenes,
+          data.sceneAudios || [],
+          project.format,
+          (label, pct) => setBusyMsg(`${label} (${pct}%)`)
+        );
+        setVideoExt(result.ext);
+        setJobsUsed((j) => j + 1);
+        setProject((p) => ({ ...p, status: 'rendered', mp4Url: result.blobUrl }));
+        setStep(7);
+        notify('3D Hindi Video ready! Play ya Download karo.');
       } else {
         setJobsUsed((j) => j + 1);
         setProject((p) => ({ ...p, status: 'rendered', mp4Url: data.mp4Url }));
@@ -730,7 +746,18 @@ export default function ToonFilmApp() {
                     </label>
                     <button
                       type="button"
-                      onClick={() => { setExpiryBadge('24h Delete Timer Active'); notify('Download triggered (24h auto-delete timer started)'); }}
+                      onClick={() => {
+                        if (project.mp4Url) {
+                          const a = document.createElement('a');
+                          a.href = project.mp4Url;
+                          a.download = `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.${videoExt}`;
+                          a.click();
+                          setExpiryBadge('24h Delete Timer Active');
+                          notify('Video download started!');
+                        } else {
+                          notify('Pehle Step 6 mein Render Final MP4 dabao');
+                        }
+                      }}
                       className="px-4 py-2 rounded bg-film-accent text-xs font-semibold"
                     >
                       Download MP4
