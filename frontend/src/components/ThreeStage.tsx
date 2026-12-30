@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { buildArticulatedCharacter, buildAtmosphericSet, applyExpression } from '../lib/toonWorld3D';
+import { makeCinemaChar, ARCHETYPE_SPECS, SETS, LIGHT_MOODS, SetKey } from '../lib/toonWorld3D';
 
 interface Props {
   env: string;
@@ -24,65 +24,86 @@ export default function ThreeStage({ env, shot, playing }: Props) {
     if (!el) return;
 
     const w = el.clientWidth || 640;
-    const h = el.clientHeight || 340;
+    const h = el.clientHeight || 360;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1220);
 
-    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 160);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.06;
     el.innerHTML = '';
     el.appendChild(renderer.domElement);
 
-    const world = buildAtmosphericSet(scene);
-    const rahul = buildArticulatedCharacter('young_male');
-    const riya = buildArticulatedCharacter('female');
-    rahul.group.position.set(-0.85, 0, 0);
-    riya.group.position.set(0.95, 0, -0.15);
-    rahul.group.rotation.y = 0.28;
-    riya.group.rotation.y = -0.32;
-    applyExpression(rahul, 'scared');
-    applyExpression(riya, 'worried');
-    scene.add(rahul.group, riya.group);
+    const setCache: Partial<Record<SetKey, { g: THREE.Group; tick: (t: number) => void }>> = {};
+    let currentSetKey: SetKey | null = null;
+    let currentSetGroup: THREE.Group | null = null;
+
+    const hemi = new THREE.HemisphereLight('#8a78a8', '#8a4a2a', 1.15);
+    const keyLight = new THREE.DirectionalLight('#ffc288', 2.8);
+    keyLight.position.set(8, 10, 12);
+    keyLight.castShadow = true;
+    const rimLight = new THREE.DirectionalLight('#5a7cff', 2.0);
+    rimLight.position.set(-8, 7, -8);
+    scene.add(hemi, keyLight, rimLight);
+
+    const rahul = makeCinemaChar('rahul_stage', ARCHETYPE_SPECS.young_male);
+    const riya = makeCinemaChar('riya_stage', ARCHETYPE_SPECS.female);
+    rahul.root.position.set(-1.35, 0, 0.4);
+    rahul.root.rotation.y = 0.25;
+    riya.root.position.set(1.35, 0, 0.2);
+    riya.root.rotation.y = -0.32;
+    scene.add(rahul.root, riya.root);
 
     let animId = 0;
     let t = 0;
+
+    function syncEnv(e: string) {
+      const targetKey: SetKey =
+        e === 'city_street' ? 'gali' : e === 'village_dusk' ? 'chaukhat' : e === 'jungle_night' ? 'peepal' : 'kamra';
+      if (targetKey !== currentSetKey) {
+        if (currentSetGroup) scene.remove(currentSetGroup);
+        if (!setCache[targetKey]) setCache[targetKey] = SETS[targetKey]();
+        currentSetKey = targetKey;
+        currentSetGroup = setCache[targetKey]!.g;
+        scene.add(currentSetGroup);
+      }
+      const mood = targetKey === 'peepal' ? LIGHT_MOODS.chaand : targetKey === 'gali' ? LIGHT_MOODS.raat : LIGHT_MOODS.diya;
+      scene.background = new THREE.Color(mood.fog);
+      scene.fog = new THREE.Fog(mood.fog, 14, 65);
+      keyLight.color.set(mood.key);
+      keyLight.intensity = mood.kp;
+      rimLight.color.set(mood.rim);
+      hemi.color.set(mood.sky);
+      hemi.groundColor.set(mood.gr);
+    }
+
+    syncEnv(envRef.current);
+
     function tick() {
       animId = requestAnimationFrame(tick);
-      if (envRef.current === 'village_dusk') {
-        scene.background = new THREE.Color(0x281812);
-        scene.fog = new THREE.FogExp2(0x281812, 0.04);
-        world.moonLight.color.setHex(0xffb470);
-        world.groundMat.color.setHex(0x3a2b1d);
-      } else if (envRef.current === 'city_street') {
-        scene.background = new THREE.Color(0x1b1a2b);
-        scene.fog = new THREE.FogExp2(0x1b1a2b, 0.038);
-        world.moonLight.color.setHex(0xf59e56);
-        world.groundMat.color.setHex(0x26262e);
+      syncEnv(envRef.current);
+
+      if (shotRef.current === 'wide') {
+        camera.position.set(0, 4.4, 12.2);
+        camera.lookAt(0, 3.8, 0);
+      } else if (shotRef.current === 'closeup') {
+        const hPos = rahul.headWorld();
+        camera.position.set(hPos.x + 0.9, hPos.y + 0.1, hPos.z + 5.6);
+        camera.lookAt(hPos.x, hPos.y - 0.15, hPos.z);
       } else {
-        scene.background = new THREE.Color(0x0b1220);
-        scene.fog = new THREE.FogExp2(0x0b1220, 0.045);
-        world.moonLight.color.setHex(0x9bc4ff);
-        world.groundMat.color.setHex(0x1c261d);
+        camera.position.set(0, 4.6, 8.6);
+        camera.lookAt(0, 4.2, 0);
       }
 
-      if (shotRef.current === 'wide') camera.position.set(0, 2.7, 7.2);
-      else if (shotRef.current === 'closeup') camera.position.set(-0.75, 2.05, 2.55);
-      else camera.position.set(0, 2.1, 4.6);
-      camera.lookAt(0, 1.55, 0);
-
       if (playingRef.current) {
-        t += 0.03;
-        rahul.armL.rotation.x = Math.sin(t * 2.2) * 0.28;
-        rahul.armR.rotation.x = -Math.sin(t * 2.2) * 0.28;
-        rahul.head.rotation.y = Math.sin(t * 0.9) * 0.18;
-        riya.head.rotation.y = Math.cos(t * 0.8) * 0.14;
-        riya.armR.rotation.x = -0.35 + Math.sin(t * 3) * 0.12;
-        world.lanternLight.intensity = 3.0 + Math.sin(t * 7) * 0.28;
-        world.fireflies.position.y = Math.sin(t * 0.6) * 0.15;
+        t += 0.025;
+        if (currentSetKey && setCache[currentSetKey]) setCache[currentSetKey]!.tick(t);
+        rahul.apply({ expr: 'scared', pose: 'scared', t, st: t, look: [0.15, 0] });
+        riya.apply({ expr: 'worried', pose: 'chest', t, st: t, look: [-0.2, 0] });
       }
       renderer.render(scene, camera);
     }
@@ -91,7 +112,7 @@ export default function ThreeStage({ env, shot, playing }: Props) {
     const onResize = () => {
       if (!el) return;
       const nw = el.clientWidth || 640;
-      const nh = el.clientHeight || 340;
+      const nh = el.clientHeight || 360;
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
@@ -104,5 +125,5 @@ export default function ThreeStage({ env, shot, playing }: Props) {
     };
   }, []);
 
-  return <div ref={mountRef} className="w-full h-72 sm:h-96 bg-[#0b1220]" />;
+  return <div ref={mountRef} className="w-full h-72 sm:h-96 bg-[#0d1530] rounded-lg overflow-hidden" />;
 }
